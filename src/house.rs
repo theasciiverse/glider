@@ -124,6 +124,9 @@ pub struct House {
     pub first_file: Vec<u8>,
     /// Rooms 1 to 40 at indexes 1 to 40; index 0 is unused, as in the Pascal.
     pub rooms: Vec<Room>,
+    /// The file as read, so what this game does not use (the high scores
+    /// Glider kept in it, `pictFile`) is written back unchanged.
+    pub raw: Vec<u8>,
 }
 
 fn be16(d: &[u8], at: usize) -> i32 {
@@ -132,6 +135,28 @@ fn be16(d: &[u8], at: usize) -> i32 {
 
 fn be32(d: &[u8], at: usize) -> i32 {
     i32::from_be_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]])
+}
+
+fn put16(d: &mut [u8], at: usize, v: i32) {
+    d[at..at + 2].copy_from_slice(&(v as i16).to_be_bytes());
+}
+
+fn put32(d: &mut [u8], at: usize, v: i32) {
+    d[at..at + 4].copy_from_slice(&v.to_be_bytes());
+}
+
+/// A Pascal `string[n]` in its `len` bytes (n + 1, padded to even).
+fn put_pstring(d: &mut [u8], at: usize, len: usize, s: &[u8]) {
+    let n = s.len().min(len - 1).min(255);
+    d[at] = n as u8;
+    d[at + 1..at + 1 + n].copy_from_slice(&s[..n]);
+}
+
+fn put_mac_rect(d: &mut [u8], at: usize, r: Rect) {
+    put16(d, at, r.top);
+    put16(d, at + 2, r.left);
+    put16(d, at + 4, r.bottom);
+    put16(d, at + 6, r.right);
 }
 
 /// A Mac `Rect` as stored: top, left, bottom, right.
@@ -180,7 +205,86 @@ impl House {
             next_file: pstring(&d[1202..1236]),
             first_file: pstring(&d[1236..1270]),
             rooms,
+            raw: d[..HOUSE_LEN].to_vec(),
         })
+    }
+
+    /// The house file, as the Room Editor writes it (WriteFile: the whole
+    /// `houseRec`). Only what was changed since it was read is written; the
+    /// rest (the high scores Glider kept in it, `pictFile`, the bytes after
+    /// a name's end) stays as it was.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut d = if self.raw.len() == HOUSE_LEN { self.raw.clone() } else { vec![0u8; HOUSE_LEN] };
+        let was = House::parse(&d);
+        let blank = Room::default();
+        put16(&mut d, 0, 0x0100);
+        if was.as_ref().is_none_or(|w| w.n_rooms != self.n_rooms) {
+            put16(&mut d, 2, self.n_rooms);
+        }
+        put32(&mut d, 4, self.time_stamp);
+        if was.as_ref().is_none_or(|w| w.next_file != self.next_file) {
+            put_pstring(&mut d, 1202, 34, &self.next_file);
+        }
+        if was.as_ref().is_none_or(|w| w.first_file != self.first_file) {
+            put_pstring(&mut d, 1236, 34, &self.first_file);
+        }
+        for r in 0..MAX_ROOMS {
+            let o = HEADER + r * ROOM;
+            let room = &self.rooms[r + 1];
+            let old = was.as_ref().map_or(&blank, |w| &w.rooms[r + 1]);
+            if old.name != room.name {
+                put_pstring(&mut d, o, 26, &room.name);
+            }
+            if old.n_objects != room.n_objects {
+                put16(&mut d, o + 26, room.n_objects);
+            }
+            if old.back_pict != room.back_pict {
+                put16(&mut d, o + 28, room.back_pict);
+            }
+            for (i, t) in room.tile_order.iter().enumerate() {
+                if old.tile_order[i] != *t {
+                    put16(&mut d, o + 30 + i * 2, *t);
+                }
+            }
+            if old.left_open != room.left_open {
+                d[o + 46] = room.left_open as u8;
+            }
+            if old.right_open != room.right_open {
+                d[o + 47] = room.right_open as u8;
+            }
+            if old.animate_kind != room.animate_kind {
+                put16(&mut d, o + 48, room.animate_kind);
+            }
+            if old.animate_number != room.animate_number {
+                put16(&mut d, o + 50, room.animate_number);
+            }
+            if old.animate_delay != room.animate_delay {
+                put32(&mut d, o + 52, room.animate_delay);
+            }
+            if old.condition != room.condition {
+                put16(&mut d, o + 56, room.condition);
+            }
+            for (i, ob) in room.objects.iter().enumerate() {
+                let q = o + 58 + i * 16;
+                let was_ob = old.objects[i];
+                if was_ob.kind != ob.kind {
+                    put16(&mut d, q, ob.kind);
+                }
+                if was_ob.bound != ob.bound {
+                    put_mac_rect(&mut d, q + 2, ob.bound);
+                }
+                if was_ob.amount != ob.amount {
+                    put16(&mut d, q + 10, ob.amount);
+                }
+                if was_ob.extra != ob.extra {
+                    put16(&mut d, q + 12, ob.extra);
+                }
+                if was_ob.is_on != ob.is_on {
+                    d[q + 14] = ob.is_on as u8;
+                }
+            }
+        }
+        d
     }
 }
 
@@ -280,10 +384,30 @@ impl Library {
                 return House::parse(&d);
             }
         }
-        let (n, d) = BUILT_IN.iter().find(|(n, _)| n.as_bytes() == name || *n == text)?;
-        let mut h = House::parse(d)?;
-        patch(n, &mut h);
-        Some(h)
+        if let Some((n, d)) = BUILT_IN.iter().find(|(n, _)| n.as_bytes() == name || *n == text) {
+            let mut h = House::parse(d)?;
+            patch(n, &mut h);
+            return Some(h);
+        }
+        // houses built in the Room Editor here
+        let p = my_houses()?.join(&text);
+        House::parse(&std::fs::read(p).ok()?)
+    }
+
+    /// Where a house of this name is kept as a file, if it is not built in.
+    pub fn file_of(&self, name: &[u8]) -> Option<PathBuf> {
+        let text = mac_roman(name);
+        if let Some(dir) = &self.dir {
+            let p = dir.join(&text);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+        if is_built_in(&text) {
+            return None;
+        }
+        let p = my_houses()?.join(&text);
+        p.is_file().then_some(p)
     }
 
     /// A house file from disk; the library then looks beside it first.
@@ -298,14 +422,35 @@ impl Library {
     }
 }
 
-/// The built-in houses a game starts in: those that are not the second
-/// part of another.
-pub fn starting_houses() -> Vec<&'static str> {
-    BUILT_IN
-        .iter()
-        .filter(|(n, d)| House::parse(d).is_some_and(|h| !names_a_file(&h.first_file) || h.first_file == n.as_bytes()))
-        .map(|(n, _)| *n)
-        .collect()
+/// The folder the Room Editor saves new houses in: `houses/` in the data
+/// folder. They are played by name, as the built-in ones.
+pub fn my_houses() -> Option<PathBuf> {
+    Some(crate::save::dir()?.join("houses"))
+}
+
+pub fn is_built_in(name: &str) -> bool {
+    BUILT_IN.iter().any(|(n, _)| *n == name)
+}
+
+/// The houses a game starts in: those that are not the second part of
+/// another, built in and then the player's own (`my_houses`).
+pub fn starting_houses() -> Vec<String> {
+    let starts = |n: &str, h: &House| !names_a_file(&h.first_file) || h.first_file == n.as_bytes();
+    let mut v: Vec<String> = BUILT_IN.iter().filter(|(n, d)| House::parse(d).is_some_and(|h| starts(n, &h))).map(|(n, _)| n.to_string()).collect();
+    let mut mine: Vec<String> = my_houses()
+        .and_then(|d| std::fs::read_dir(d).ok())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let n = e.file_name().to_string_lossy().into_owned();
+            let h = House::parse(&std::fs::read(e.path()).ok()?)?;
+            (starts(&n, &h) && !is_built_in(&n)).then_some(n)
+        })
+        .collect();
+    mine.sort();
+    v.extend(mine);
+    v
 }
 
 #[cfg(test)]
@@ -317,6 +462,14 @@ mod tests {
         for (n, d) in BUILT_IN {
             let h = House::parse(d).unwrap_or_else(|| panic!("{n}"));
             assert!(h.n_rooms > 0, "{n}");
+        }
+    }
+
+    #[test]
+    fn every_built_in_house_writes_back_as_it_was_read() {
+        for (n, d) in BUILT_IN {
+            let h = House::parse(d).unwrap();
+            assert_eq!(&h.to_bytes()[..], &d[..HOUSE_LEN], "{n}");
         }
     }
 

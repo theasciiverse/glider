@@ -460,6 +460,19 @@ impl Game {
             self.house = h;
             self.house_name = first;
         }
+        self.begin(ozma);
+    }
+
+    /// The Room Editor's Try It: a game in this house from this room, for
+    /// no high score.
+    pub fn try_room(&mut self, room: i32) {
+        self.begin(false);
+        self.refuse_high = true;
+        self.room_at = room.clamp(1, self.house.n_rooms.max(1));
+        self.ready_room();
+    }
+
+    fn begin(&mut self, ozma: bool) {
         self.first_house = self.house_name.clone();
         self.room_at = 1;
         self.rooms_passed = 1;

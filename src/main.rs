@@ -1,6 +1,7 @@
 mod assets;
 mod audio;
 mod draw;
+mod editor;
 mod fx;
 mod game;
 mod gfx;
@@ -20,7 +21,7 @@ use audio::Audio;
 use fx::Show;
 use game::{Controls, Fx, Game, Method};
 use gfx::Canvas;
-use house::{House, Library};
+use house::{House, Library, names_a_file};
 use input::{Cmd, Input};
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{
@@ -51,6 +52,8 @@ usage: glider [options] [HOUSE]
                   house file on disk; its next files are looked for beside it.
                   A Glider 4 saved game here flies on from where it was saved
   --houses        list the built-in houses
+  --edit          open HOUSE (or the last house played) in the Room Editor
+  --new-house     start a new house in the Room Editor
   --mute          no sound
   --watch         no controls: for houses that play themselves
                   (Hands-off House)
@@ -68,7 +71,10 @@ of the room's middle, the button boosts; R switches to relative mouse
 Q ends the game. V switches between the three views (silhouette,
 Calhoun's colour art, his black and white). S on the pause screen
 saves the game; G on the title screen goes on with it (a saved game does
-not go on the high scores, as in Glider).
+not go on the high scores, as in Glider). E on the title screen opens the
+Room Editor, for building houses (its keys are shown under the room).
+Houses saved there are kept in the data folder's houses/ and are listed
+with Glider's own.
 
 Logging: RUST_LOG=debug glider 2>glider.log";
 
@@ -80,6 +86,8 @@ enum Screen {
     Playing,
     Name,
     Scores,
+    /// The Room Editor.
+    Editor,
 }
 
 struct App {
@@ -103,7 +111,7 @@ struct App {
     watch: bool,
     ozma: usize,
     sel: usize,
-    houses: Vec<&'static str>,
+    houses: Vec<String>,
     name: String,
     last_score: Option<Score>,
     placed: view::Placed,
@@ -117,6 +125,10 @@ struct App {
     note: Option<(String, u64)>,
     /// The title screen's messages and gliders.
     idle: idle::Idle,
+    /// The Room Editor, while open.
+    editor: Option<editor::Editor>,
+    /// The game is the Room Editor's Try It: back to the editor when it ends.
+    trying: bool,
 }
 
 fn seed_now() -> u32 {
@@ -212,6 +224,69 @@ impl App {
         }
     }
 
+    /// The Room Editor on a house (`None`: a new one).
+    fn open_editor(&mut self, which: Option<(Library, Vec<u8>, House)>) {
+        let e = match which {
+            Some((lib, name, house)) => editor::Editor::new(lib, name, house),
+            None => editor::Editor::new_house(),
+        };
+        self.editor = Some(e);
+        self.screen = Screen::Editor;
+        self.input.clear();
+    }
+
+    /// Raw keys go to the editor while it is open.
+    fn editor_key(&mut self, k: ratatui::crossterm::event::KeyEvent) {
+        use ratatui::crossterm::event::{KeyCode, KeyEventKind, KeyModifiers};
+        if k.kind == KeyEventKind::Release {
+            return;
+        }
+        if k.modifiers.contains(KeyModifiers::CONTROL) && matches!(k.code, KeyCode::Char('c' | 'C')) {
+            self.quit = true;
+            return;
+        }
+        let Some(e) = &mut self.editor else { return };
+        e.key(k);
+        self.editor_wants();
+    }
+
+    fn editor_wants(&mut self) {
+        let Some(e) = &mut self.editor else { return };
+        match e.want.take() {
+            Some(editor::Want::Quit) => {
+                log::info!("editor closed");
+                let saved = e.path.clone().filter(|_| !e.dirty);
+                self.editor = None;
+                self.screen = Screen::Title;
+                self.houses = house::starting_houses();
+                // a house just saved is the one to fly
+                if let Some(p) = saved
+                    && let Some((lib, name, h)) = Library::open(&p)
+                    && (!names_a_file(&h.first_file) || h.first_file == name)
+                {
+                    self.lib = lib;
+                    self.house = h;
+                    self.house_name = name;
+                }
+            }
+            Some(editor::Want::Try(room)) => {
+                let mut g = Game::new(e.lib.clone(), &e.name, e.house.clone(), Method::HoldKey, seed_now());
+                g.method = self.method();
+                g.air_visible = self.settings.air;
+                g.try_room(room);
+                log::info!("try room {room}");
+                self.trying = true;
+                self.input.clear();
+                self.paused = false;
+                self.screen = Screen::Playing;
+                self.game = Some(g);
+                self.game_file = None;
+                self.after_step();
+            }
+            None => {}
+        }
+    }
+
     fn start_game(&mut self) {
         let mut g = Game::new(self.lib.clone(), &self.house_name, self.house.clone(), self.method(), seed_now());
         g.air_visible = self.settings.air;
@@ -273,6 +348,13 @@ impl App {
 
     fn game_over(&mut self) {
         let Some(g) = self.game.take() else { return };
+        if self.trying {
+            log::info!("try over, back to the editor");
+            self.trying = false;
+            self.screen = Screen::Editor;
+            self.input.clear();
+            return;
+        }
         let house = mac::mac_roman(&g.first_house);
         let rooms = g.rooms_passed.max(0);
         let room = mac::mac_roman(&g.room().name);
@@ -308,7 +390,7 @@ impl App {
             }
             return;
         }
-        if self.screen == Screen::Title && self.ticks % 2 == 0 {
+        if self.screen == Screen::Title && self.ticks.is_multiple_of(2) {
             self.idle.step();
         }
         if self.screen != Screen::Playing || self.paused || self.ticks % 2 != 0 {
@@ -431,12 +513,17 @@ impl App {
                     Cmd::Confirm => self.start_game(),
                     Cmd::Quit | Cmd::Back => self.quit = true,
                     Cmd::Houses => {
+                        self.houses = house::starting_houses();
                         self.sel = self.houses.iter().position(|h| h.as_bytes() == self.house_name).unwrap_or(0);
                         self.screen = Screen::Houses;
                     }
                     Cmd::Help => self.screen = Screen::Help(1),
                     Cmd::Scores => self.screen = Screen::Scores,
                     Cmd::Char(' ') => self.idle.next(),
+                    Cmd::Char('e' | 'E') => {
+                        let h = self.lib.load(&self.house_name).unwrap_or_else(|| self.house.clone());
+                        self.open_editor(Some((self.lib.clone(), self.house_name.clone(), h)));
+                    }
                     Cmd::Char('g' | 'G') => match self.slot() {
                         Some(p) if p.is_file() => self.resume_game(&p),
                         _ => self.say("No saved game for this house."),
@@ -461,7 +548,7 @@ impl App {
                     Cmd::Up => self.sel = self.sel.saturating_sub(1),
                     Cmd::Down => self.sel = (self.sel + 1).min(self.houses.len().saturating_sub(1)),
                     Cmd::Confirm => {
-                        let n = self.houses[self.sel];
+                        let n = self.houses[self.sel].clone();
                         if let Some(h) = Library::default().load(n.as_bytes()) {
                             self.lib = Library::default();
                             self.house = h;
@@ -471,6 +558,18 @@ impl App {
                         self.screen = Screen::Title;
                     }
                     Cmd::Back | Cmd::Quit => self.screen = Screen::Title,
+                    Cmd::Char('e' | 'E') => {
+                        let n = self.houses[self.sel].clone();
+                        let lib = Library::default();
+                        if let Some(h) = lib.load(n.as_bytes()) {
+                            let lib = match lib.file_of(n.as_bytes()).and_then(|p| p.parent().map(PathBuf::from)) {
+                                Some(d) => Library { dir: Some(d) },
+                                None => lib,
+                            };
+                            self.open_editor(Some((lib, n.into_bytes(), h)));
+                        }
+                    }
+                    Cmd::Char('n' | 'N') => self.open_editor(None),
                     _ => {}
                 },
                 Screen::Help(p) => match c {
@@ -523,6 +622,7 @@ impl App {
                     }
                     _ => {}
                 },
+                Screen::Editor => {}
                 Screen::Scores => {
                     if matches!(c, Cmd::Any | Cmd::Confirm | Cmd::Back) {
                         self.screen = Screen::Title;
@@ -611,6 +711,18 @@ impl App {
     }
 
     fn on_mouse(&mut self, kind: MouseEventKind, col: u16, row: u16) {
+        if self.screen == Screen::Editor {
+            let (Some(x), Some(y)) = (self.placed.room_x(col), self.placed.room_y(row)) else { return };
+            if let Some(e) = &mut self.editor {
+                match kind {
+                    MouseEventKind::Down(MouseButton::Left) if self.placed.contains(col, row) => e.mouse_down(x, y),
+                    MouseEventKind::Drag(MouseButton::Left) => e.mouse_drag(x, y),
+                    MouseEventKind::Up(MouseButton::Left) => e.mouse_up(),
+                    _ => {}
+                }
+            }
+            return;
+        }
         let x = if self.placed.contains(col, row) { self.placed.room_x(col) } else { None };
         if matches!(kind, MouseEventKind::Moved | MouseEventKind::Drag(_) | MouseEventKind::Down(_)) && self.placed.tw > 0 {
             self.input.mouse_col(col, gfx::W / self.placed.tw as i32);
@@ -676,7 +788,7 @@ impl App {
                 if text_rows > 0 {
                     let saved = if self.slot().is_some_and(|p| p.is_file()) { "  G saved game" } else { "" };
                     let s = format!(
-                        "{}   Enter fly{saved}  L house  T scores  ? help  V view  M sound {}  B music {}  Q quit",
+                        "{}   Enter fly{saved}  L house  E edit  T scores  ? help  V view  M sound {}  B music {}  Q quit",
                         self.house_label(),
                         on_off(self.audio.sound),
                         on_off(self.audio.music)
@@ -695,7 +807,7 @@ impl App {
                     let s = format!("{} {:<34} {:>2} rooms", if i == self.sel { ">" } else { " " }, h, rooms);
                     put_centred(buf, area, y, &s, if i == self.sel { hi } else { dim });
                 }
-                put_centred(buf, area, area.bottom().saturating_sub(1), "Up and Down to choose, Enter to take it, Esc to go back", dim);
+                put_centred(buf, area, area.bottom().saturating_sub(1), "Up and Down to choose, Enter to take it, E edit it, N new house, Esc back", dim);
             }
             Screen::Help(p) => {
                 let mut c = Canvas::new();
@@ -713,6 +825,22 @@ impl App {
                 put_centred(buf, area, y.saturating_sub(2), &format!("A high score for {}: {score}", self.house_label()), hi);
                 put_centred(buf, area, y, &format!("Your name: {}_", self.name), hi);
                 put_centred(buf, area, y + 2, "Enter to keep it", dim);
+            }
+            Screen::Editor => {
+                let pic_area = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(2));
+                let placed = view::place(pic_area, self.aspect);
+                self.placed = placed;
+                if let Some(e) = &self.editor {
+                    let c = e.picture(&self.a, self.look);
+                    view::draw(buf, &if self.look == Look::Mono { gfx::mono(&c) } else { c }, &placed);
+                    let (line, help) = e.status();
+                    let y = placed.cells.bottom().min(area.bottom().saturating_sub(2));
+                    put_centred(buf, area, y, &line, hi);
+                    put_centred(buf, area, y + 1, &help, dim);
+                    if let Some((lines, chosen)) = e.panel() {
+                        draw_panel(buf, placed.cells, &lines, chosen);
+                    }
+                }
             }
             Screen::Scores => {
                 let house = self.game.as_ref().map_or_else(|| self.house_label(), |g| mac::mac_roman(&g.first_house));
@@ -742,6 +870,36 @@ impl App {
             }
             put_centred(buf, area, status_y, note, hi);
         }
+    }
+}
+
+/// A box of text over the picture: its first line a title, `chosen`
+/// highlighted; long lists scroll to keep it in view.
+fn draw_panel(buf: &mut Buffer, over: Rect, lines: &[String], chosen: Option<usize>) {
+    let w = (lines.iter().map(|l| l.chars().count()).max().unwrap_or(10) as u16 + 4).min(over.width);
+    let room = over.height.saturating_sub(2).max(3) as usize;
+    let body = &lines[1..];
+    let at = chosen.map_or(0, |c| c.saturating_sub(1));
+    let first = if body.len() + 1 > room { at.saturating_sub(room.saturating_sub(2) / 2).min(body.len() + 1 - room) } else { 0 };
+    let shown: Vec<(usize, &String)> = body.iter().enumerate().skip(first).take(room - 1).collect();
+    let h = shown.len() as u16 + 3;
+    let x = over.x + over.width.saturating_sub(w) / 2;
+    let y = over.y + over.height.saturating_sub(h) / 2;
+    let frame = Style::default().fg(Color::Rgb(255, 210, 90)).bg(Color::Rgb(20, 20, 40));
+    let text = Style::default().fg(Color::Rgb(220, 220, 220)).bg(Color::Rgb(20, 20, 40));
+    let pick = Style::default().fg(Color::Rgb(0, 0, 0)).bg(Color::Rgb(255, 210, 90));
+    for row in 0..h {
+        for col in 0..w {
+            if x + col < buf.area.right() && y + row < buf.area.bottom() {
+                buf[(x + col, y + row)].set_char(' ').set_style(text);
+            }
+        }
+    }
+    put(buf, x + 2, y, &format!(" {} ", lines[0]), frame.add_modifier(Modifier::BOLD));
+    for (k, (i, l)) in shown.iter().enumerate() {
+        let st = if Some(i + 1) == chosen { pick } else { text };
+        let padded = format!("{:<width$}", l, width = (w as usize).saturating_sub(4));
+        put(buf, x + 2, y + 2 + k as u16, &padded, st);
     }
 }
 
@@ -852,6 +1010,8 @@ fn main() -> io::Result<()> {
         game_file: None,
         note: None,
         idle: idle::Idle::new(seed_now()),
+        editor: None,
+        trying: false,
         settings,
         a,
     };
@@ -891,6 +1051,11 @@ fn main() -> io::Result<()> {
         app.start_game();
     } else if let Some(p) = &saved_game {
         app.resume_game(p);
+    } else if has("--new-house") {
+        app.open_editor(None);
+    } else if has("--edit") {
+        let h = app.lib.load(&app.house_name).unwrap_or_else(|| app.house.clone());
+        app.open_editor(Some((app.lib.clone(), app.house_name.clone(), h)));
     }
     let result = run(&mut terminal, &mut app);
 
@@ -964,7 +1129,11 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Result<()>
             match event::read()? {
                 Event::Key(k) => {
                     log::debug!("key {:?} {:?} {:?}", k.code, k.kind, k.modifiers);
-                    app.input.on_key(k, Instant::now());
+                    if app.screen == Screen::Editor {
+                        app.editor_key(k);
+                    } else {
+                        app.input.on_key(k, Instant::now());
+                    }
                 }
                 Event::Mouse(m) => {
                     if !matches!(m.kind, MouseEventKind::Moved) {

@@ -35,5 +35,6 @@ everything below is in.
 
 ## 1.0.0
 
-- [ ] The Room Editor, for building houses
+- [x] The Room Editor, for building houses (E on the title screen, or
+  `--edit`, `--new-house`): built 2026-11-28, from Calhoun's Room Editor 1.03
 - [ ] Everything above played through and tuned

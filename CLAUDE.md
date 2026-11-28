@@ -127,9 +127,44 @@ Version 0.9.0 (2026-11-28). What comes next, release by release, is in `ROADMAP.
 
 
   `DISSOLVE_TICKS` = 12 is an estimate.
-- Not done: the Room Editor.
 - System font (Chicago) text is drawn with family 16 instead: Chicago is not in
   Glider.r.
+
+## The Room Editor (`src/editor.rs`)
+
+From Calhoun's Room Editor 1.03 (`RoomEditor_103/`, THINK Pascal, MIT with the
+rest), as a screen of this game: E on the title screen edits the house shown
+there, E and N on the house list edit the chosen one or start a new house,
+`--edit [HOUSE]` and `--new-house` open it from the command line. Its rules are
+the Room Editor's: 16 objects a room and 40 rooms a house, one toaster, window
+and mirror a room (DragOffPalette), new objects sized and set as DragOffPalette
+and SetUpFields do, every change put through ErrorCheckObject (`error_check`),
+SortObjects' order (paintings, mirrors and windows last, as the game skips what
+follows them), BumpAPixel's moves (vents keep to the floor or ceiling, stairs
+to their line, a candle's flame or a fan's reach moves with it), DragHandle's
+limits for sizes and reaches, InsertNewRoom and DeleteRoom, FlushRoom's blank
+room, DoObjectInfo's fields per kind, DoRoomBackInfo and DoRoomCondInfo in one
+room form, DoHouseInfo's next and first file.
+
+Done differently: the mouse clicks to select (a few pixels' slack, as a cell is
+several Mac pixels) and drags to move; sizes and reaches change with `[ ] { }`
+instead of dragging the handle (the handle's end is shown as a red dot); the
+palette is a list (A); dialogs are forms (Enter, R, H); exits, obstacles and
+bonus rectangles, which the game never draws, are dotted outlines; air is always
+shown; a dark room's things are shown. T is Try It (FlyGlider): the game in this
+house from this room, no high score, back to the editor when it ends.
+
+Files: `House::to_bytes` writes the whole `houseRec` but only what changed
+since it was read (every built-in house writes back byte for byte, test
+`every_built_in_house_writes_back_as_it_was_read`), so the high scores Glider
+kept in the file and the bytes after a name's end stay as they were. Saving
+stamps the house as DoSave does (GetDateTime, negated: an unlocked house; most
+built-in houses were saved locked, which 1.03 refused to open; this editor opens
+them). A house from disk is saved over its own file; a built-in house (and a new
+one) is saved under a new name (S, Save As; not one of Glider's own names) in the
+data folder's `houses/`, which `Library::load` and the house list read after the
+built-in houses. Hands-off House's timer patches (`house.rs`) are in what the
+editor saves of it.
 
 ## The title screen (G-IdleUtils.p)
 

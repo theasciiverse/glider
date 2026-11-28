@@ -55,6 +55,15 @@ impl Placed {
         Some(((c * 2 + 1) * W / (self.tw as i32 * 2)).clamp(0, W - 1))
     }
 
+    /// The room's y for a row: the middle of the cell.
+    pub fn room_y(&self, row: u16) -> Option<i32> {
+        if self.th == 0 {
+            return None;
+        }
+        let r = row as i32 - self.cells.y as i32;
+        Some(((r * 2 + 1) * H / (self.cells.height as i32 * 2)).clamp(0, H - 1))
+    }
+
     pub fn contains(&self, col: u16, row: u16) -> bool {
         self.cells.contains(ratatui::layout::Position { x: col, y: row })
     }
