@@ -120,9 +120,22 @@ Version 0.8.0 (2026-10-28). What comes next, release by release, is in `ROADMAP.
 
 
   `DISSOLVE_TICKS` = 12 is an estimate.
-- Not done: help screen idle demos (STR# 131), relative mouse, B&W art, the Room Editor.
+- Not done: relative mouse, B&W art, the Room Editor.
 - System font (Chicago) text is drawn with family 16 instead: Chicago is not in
   Glider.r.
+
+## The title screen (G-IdleUtils.p)
+
+`src/idle.rs`: NewMode and DoIdle, every 2 ticks while the title screen is up.
+The black box at (298, 20, 508, 100) shows one of eleven messages from STR# 131
+(four lines as terminal text, blue on black) with the balloon, 'copter or dart
+bobbing, or the vent and candle, band and battery, paper and clock beside them;
+a new one at random every 159 passes, Space for the next. Two gliders (glideRct 0
+and the small one at 0,318) cross the night sky, clipped to InitIdle's mask
+region; the window frame cycles blue, violet, light blue every 6 passes. The
+two messages about a Mac's menus (13 to 20) are replaced with how this game is
+worked (`CONTROL_LINES`, `TAB_LINES`). `dump_idle` (ignored test) writes the
+picture as a PPM.
 
 ## Air is Visible
 

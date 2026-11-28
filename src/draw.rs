@@ -85,7 +85,7 @@ fn next_phase(mode: i32, phase: i32) -> i32 {
 }
 
 /// animateRct: darts, 'copters and balloons, phase -1 crushed or popped.
-fn animate_rct(kind: i32, phase: i32) -> Rect {
+pub fn animate_rct(kind: i32, phase: i32) -> Rect {
     match (kind, phase) {
         (0, -1) => R(304, 0, 368, 22),
         (0, _) => R(48, 0, 112, 22),

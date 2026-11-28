@@ -25,7 +25,9 @@ everything below is in.
   G on the title screen, or a saved game named on the command line
 - [x] Air currents shown, as the original draws them (ppat 128 and 129;
   C or `--air` switches, off by default as in Glider)
-- [ ] The help screen's idle demos
+- [x] The title screen's idle demos: STR# 131's messages with the balloon,
+  'copter and dart, gliders crossing the sky, the cycling frame (Space
+  knocks through them)
 - [ ] Relative mouse control
 - [ ] The black-and-white art
 

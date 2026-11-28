@@ -497,3 +497,36 @@ fn dump_room() {
     }
     std::fs::write(env("OUT", "room.ppm"), out).unwrap();
 }
+
+/// The title picture as a PPM (`OUT`), for looking at.
+#[test]
+#[ignore]
+fn dump_title() {
+    let a = Assets::load();
+    let mut out = format!("P6\n{} {}\n255\n", a.idle.w, a.idle.h).into_bytes();
+    for p in &a.idle.px {
+        out.extend_from_slice(p);
+    }
+    std::fs::write(std::env::var("OUT").unwrap_or("title.ppm".into()), out).unwrap();
+}
+
+/// The title screen's idle picture after `STEPS` passes, as a PPM (`OUT`).
+#[test]
+#[ignore]
+fn dump_idle() {
+    let a = Assets::load();
+    let mut i = crate::idle::Idle::new(5);
+    let steps: usize = std::env::var("STEPS").ok().and_then(|v| v.parse().ok()).unwrap_or(60);
+    if let Some(m) = std::env::var("MODE").ok().and_then(|v| v.parse().ok()) {
+        i.mode = m;
+    }
+    for _ in 0..steps {
+        i.step();
+    }
+    let c = i.canvas(&a);
+    let mut out = b"P6\n512 342\n255\n".to_vec();
+    for p in &c.px {
+        out.extend_from_slice(p);
+    }
+    std::fs::write(std::env::var("OUT").unwrap_or("idle.ppm".into()), out).unwrap();
+}

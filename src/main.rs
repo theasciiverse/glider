@@ -5,6 +5,7 @@ mod fx;
 mod game;
 mod gfx;
 mod house;
+mod idle;
 mod input;
 mod mac;
 mod save;
@@ -109,6 +110,8 @@ struct App {
     game_file: Option<PathBuf>,
     /// A line for the status bar, until the tick given.
     note: Option<(String, u64)>,
+    /// The title screen's messages and gliders.
+    idle: idle::Idle,
 }
 
 fn seed_now() -> u32 {
@@ -300,6 +303,9 @@ impl App {
             }
             return;
         }
+        if self.screen == Screen::Title && self.ticks % 2 == 0 {
+            self.idle.step();
+        }
         if self.screen != Screen::Playing || self.paused || self.ticks % 2 != 0 {
             return;
         }
@@ -405,6 +411,7 @@ impl App {
                     }
                     Cmd::Help => self.screen = Screen::Help(1),
                     Cmd::Scores => self.screen = Screen::Scores,
+                    Cmd::Char(' ') => self.idle.next(),
                     Cmd::Char('g' | 'G') => match self.slot() {
                         Some(p) if p.is_file() => self.resume_game(&p),
                         _ => self.say("No saved game for this house."),
@@ -625,7 +632,8 @@ impl App {
                 }
             }
             Screen::Title | Screen::Playing => {
-                view::draw(buf, &self.title_picture(), &placed);
+                view::draw(buf, &self.idle.canvas(&self.a), &placed);
+                view::draw_labels(buf, &placed, &self.idle.labels(&self.a));
                 if text_rows > 0 {
                     let saved = if self.slot().is_some_and(|p| p.is_file()) { "  G saved game" } else { "" };
                     let s = format!(
@@ -803,6 +811,7 @@ fn main() -> io::Result<()> {
         ticks: 0,
         game_file: None,
         note: None,
+        idle: idle::Idle::new(seed_now()),
         settings,
         a,
     };
