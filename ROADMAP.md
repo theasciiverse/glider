@@ -28,7 +28,8 @@ everything below is in.
 - [x] The title screen's idle demos: STR# 131's messages with the balloon,
   'copter and dart, gliders crossing the sky, the cycling frame (Space
   knocks through them)
-- [ ] Relative mouse control
+- [x] Relative mouse control (R switches the mouse between absolute and
+  relative, kept in glider.cfg)
 - [ ] The black-and-white art
 
 ## 1.0.0

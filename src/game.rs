@@ -184,6 +184,8 @@ pub struct Controls {
     pub band: bool,
     /// Absolute mouse control: the pointer's x in the room, and the button.
     pub mouse_x: Option<i32>,
+    /// How far the mouse moved across since the last frame, in Mac pixels.
+    pub mouse_dx: i32,
     pub button: bool,
 }
 
@@ -193,6 +195,10 @@ pub enum Method {
     HoldKey,
     DropKey,
     AbsMouse,
+    /// relMouse: the thrust is how far the mouse moved since the last frame
+    /// (Glider then put the pointer back in the middle; a terminal cannot,
+    /// so the pointer's own moves are counted).
+    RelMouse,
 }
 
 #[derive(Clone, Copy, Default, Debug)]
@@ -948,12 +954,16 @@ impl Game {
                     self.push_it(v);
                 }
             }
-            Method::AbsMouse => {
+            Method::AbsMouse | Method::RelMouse => {
                 if c.band && !self.band_borne {
                     self.fire_band();
                 }
-                let x = c.mouse_x.unwrap_or(256);
-                self.glider.for_vel = ((x - 256) / 32).clamp(-K_MAX_THRUST, K_MAX_THRUST);
+                self.glider.for_vel = if self.method == Method::AbsMouse {
+                    let x = c.mouse_x.unwrap_or(256);
+                    ((x - 256) / 32).clamp(-K_MAX_THRUST, K_MAX_THRUST)
+                } else {
+                    c.mouse_dx.clamp(-K_MAX_THRUST, K_MAX_THRUST)
+                };
                 let back = self.glider.for_vel < 0;
                 let v = if back { -16 } else { 16 };
                 {

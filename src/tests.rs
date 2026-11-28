@@ -530,3 +530,27 @@ fn dump_idle() {
     }
     std::fs::write(std::env::var("OUT").unwrap_or("idle.ppm".into()), out).unwrap();
 }
+
+/// relMouse: the thrust is the mouse's move since the last frame, capped at
+/// kMaxThrust, and nothing when it keeps still; moving left turns the
+/// glider's tail to the way it goes, as with the other controls.
+#[test]
+fn relative_mouse_thrusts_by_the_move() {
+    let lib = Library::default();
+    let h = lib.load(b"The House").unwrap();
+    let mut g = Game::new(lib, b"The House", h, Method::RelMouse, 1);
+    g.start(false);
+    // past the fade in
+    while !g.life_normal {
+        g.step(Controls::default());
+    }
+    g.step(Controls { mouse_dx: 3, ..Controls::default() });
+    assert_eq!(g.glider.for_vel, 3);
+    g.step(Controls { mouse_dx: 40, ..Controls::default() });
+    assert_eq!(g.glider.for_vel, 5);
+    g.step(Controls::default());
+    assert_eq!(g.glider.for_vel, 0);
+    g.step(Controls { mouse_dx: -12, ..Controls::default() });
+    assert_eq!(g.glider.for_vel, -5);
+    assert!(!g.glider.is_forward && g.glider.src_num == 1);
+}

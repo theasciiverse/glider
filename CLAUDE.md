@@ -67,7 +67,14 @@ The game reads Calhoun's files directly, at start-up, nothing extracted:
 Controls: keyboard hold (kitty protocol) or tap (Glider's own dropKey method, used
 when the terminal sends no key releases), switched by pressing a steering key;
 moving the mouse over the room switches to Glider's absolute mouse control
-(the original default). "Ozma" typed on the title screen: 50 gliders, as in Glider.
+(the original default), or to relative mouse control when R (F4, `mouse
+relative` in glider.cfg) chose it. Relative is GetInput's relMouse: the thrust
+is how far the mouse moved since the last frame, capped at kMaxThrust, 0 when
+it keeps still. Glider then put the pointer back in the middle (CenterMouse);
+a terminal cannot move the pointer, so the moves of the terminal's pointer are
+counted, a column at a time (`Input::mouse_col`), and at the window's edge the
+mouse has to be brought back as a trackpad finger is lifted. Letters typed for
+a high score name no longer also work the toggles (M, B, V, C, R). "Ozma" typed on the title screen: 50 gliders, as in Glider.
 
 Gamepad (`gilrs`, feature `gamepad`, on by default): d-pad or left stick steer, A
 fires a band and confirms, B or right trigger boosts, Start pauses, Select goes
@@ -120,7 +127,7 @@ Version 0.8.0 (2026-10-28). What comes next, release by release, is in `ROADMAP.
 
 
   `DISSOLVE_TICKS` = 12 is an estimate.
-- Not done: relative mouse, B&W art, the Room Editor.
+- Not done: B&W art, the Room Editor.
 - System font (Chicago) text is drawn with family 16 instead: Chicago is not in
   Glider.r.
 

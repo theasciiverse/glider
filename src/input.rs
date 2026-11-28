@@ -41,6 +41,9 @@ pub enum Cmd {
     View,
     /// Air is Visible, or not.
     Air,
+    /// The mouse steers by where it is (absolute) or by how it moves
+    /// (relative).
+    MouseMode,
     Exit,
     Any,
     Char(char),
@@ -66,6 +69,9 @@ pub struct Input {
     pub cmds: Vec<Cmd>,
     pub mouse_x: Option<i32>,
     pub mouse_moved: bool,
+    /// Mac pixels the mouse moved across since the last frame.
+    mouse_dx: i32,
+    last_col: Option<u16>,
     pub button: bool,
     button_latched: bool,
     #[cfg(feature = "gamepad")]
@@ -84,6 +90,8 @@ impl Input {
             cmds: Vec::new(),
             mouse_x: None,
             mouse_moved: false,
+            mouse_dx: 0,
+            last_col: None,
             button: false,
             button_latched: false,
             #[cfg(feature = "gamepad")]
@@ -158,8 +166,17 @@ impl Input {
             KeyCode::Char('t' | 'T') => self.cmds.push(Cmd::Scores),
             KeyCode::Char('v' | 'V') | KeyCode::F(2) => self.cmds.push(Cmd::View),
             KeyCode::Char('c' | 'C') | KeyCode::F(3) => self.cmds.push(Cmd::Air),
+            KeyCode::Char('r' | 'R') | KeyCode::F(4) => self.cmds.push(Cmd::MouseMode),
             _ => {}
         }
+    }
+
+    /// The pointer is over this column; `per_col` Mac pixels to a column.
+    pub fn mouse_col(&mut self, col: u16, per_col: i32) {
+        if let Some(last) = self.last_col {
+            self.mouse_dx += (col as i32 - last as i32) * per_col;
+        }
+        self.last_col = Some(col);
     }
 
     pub fn mouse_move(&mut self, x: Option<i32>) {
@@ -196,6 +213,7 @@ impl Input {
         }
         self.button_latched = false;
         self.mouse_moved = false;
+        self.mouse_dx = 0;
         self.cmds.clear();
     }
 
@@ -274,7 +292,8 @@ impl Input {
         }
         let button = self.button || self.button_latched;
         self.button_latched = false;
-        crate::game::Controls { left: held[LEFT], right: held[RIGHT], energy: held[ENERGY], band: held[BAND], mouse_x: self.mouse_x, button }
+        let mouse_dx = std::mem::take(&mut self.mouse_dx);
+        crate::game::Controls { left: held[LEFT], right: held[RIGHT], energy: held[ENERGY], band: held[BAND], mouse_x: self.mouse_x, mouse_dx, button }
     }
 }
 

@@ -62,7 +62,8 @@ usage: glider [options] [HOUSE]
 
 Keys: left and right (arrows, or , and .) fly; Up or Enter burns battery;
 Space or Down fires a rubber band. Or steer with the mouse: left or right
-of the room's middle, the button boosts. Tab pauses, M sound, B music,
+of the room's middle, the button boosts; R switches to relative mouse
+(the glider goes the way the mouse moves), as Glider's Controls menu had. Tab pauses, M sound, B music,
 Q ends the game. V switches between the two views. S on the pause screen
 saves the game; G on the title screen goes on with it (a saved game does
 not go on the high scores, as in Glider).
@@ -360,6 +361,10 @@ impl App {
                 self.quit = true;
                 return;
             }
+            // typing a name: letters are letters, not the toggles they are elsewhere
+            if self.screen == Screen::Name && matches!(c, Cmd::Sound | Cmd::Music | Cmd::View | Cmd::Air | Cmd::MouseMode | Cmd::Help | Cmd::Houses | Cmd::Scores | Cmd::Pause | Cmd::Quit) {
+                continue;
+            }
             match c {
                 Cmd::Sound => {
                     self.audio.sound = !self.audio.sound;
@@ -373,6 +378,22 @@ impl App {
                 }
                 Cmd::View => {
                     self.set_look(if self.look == Look::Original { Look::Silhouette } else { Look::Original });
+                    continue;
+                }
+                Cmd::MouseMode => {
+                    self.settings.rel_mouse = !self.settings.rel_mouse;
+                    log::info!("mouse relative {}", self.settings.rel_mouse);
+                    self.say(if self.settings.rel_mouse {
+                        "Relative mouse: the glider goes the way the mouse moves."
+                    } else {
+                        "Absolute mouse: the glider goes toward the pointer's side."
+                    });
+                    let m = self.mouse_method();
+                    if let Some(g) = &self.game
+                        && matches!(g.method, Method::AbsMouse | Method::RelMouse)
+                    {
+                        self.set_method(m);
+                    }
                     continue;
                 }
                 Cmd::Air => {
@@ -508,9 +529,13 @@ impl App {
         }
         if self.screen == Screen::Playing && !self.paused && self.input.mouse_moved && !self.watch {
             self.input.mouse_moved = false;
-            self.set_method(Method::AbsMouse);
+            self.set_method(self.mouse_method());
         }
         let _ = now;
+    }
+
+    fn mouse_method(&self) -> Method {
+        if self.settings.rel_mouse { Method::RelMouse } else { Method::AbsMouse }
     }
 
     fn set_look(&mut self, look: Look) {
@@ -577,6 +602,9 @@ impl App {
 
     fn on_mouse(&mut self, kind: MouseEventKind, col: u16, row: u16) {
         let x = if self.placed.contains(col, row) { self.placed.room_x(col) } else { None };
+        if matches!(kind, MouseEventKind::Moved | MouseEventKind::Drag(_) | MouseEventKind::Down(_)) && self.placed.tw > 0 {
+            self.input.mouse_col(col, gfx::W / self.placed.tw as i32);
+        }
         match kind {
             MouseEventKind::Moved | MouseEventKind::Drag(_) => self.input.mouse_move(x),
             MouseEventKind::Down(MouseButton::Left) => {

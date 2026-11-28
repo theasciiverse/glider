@@ -108,11 +108,13 @@ pub struct Settings {
     pub silhouette: bool,
     /// Air is Visible (Glider's own option, off by default as there).
     pub air: bool,
+    /// The mouse steers by how it moves (relMouse), not where it is.
+    pub rel_mouse: bool,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { sound: true, music: true, name: String::new(), house: "The House".into(), silhouette: true, air: false }
+        Settings { sound: true, music: true, name: String::new(), house: "The House".into(), silhouette: true, air: false, rel_mouse: false }
     }
 }
 
@@ -129,6 +131,7 @@ impl Settings {
                 "house" => s.house = v.to_string(),
                 "view" => s.silhouette = v != "original",
                 "air" => s.air = v == "on",
+                "mouse" => s.rel_mouse = v == "relative",
                 _ => {}
             }
         }
@@ -139,7 +142,7 @@ impl Settings {
         let Some(p) = file("glider.cfg") else { return };
         let on = |b: bool| if b { "on" } else { "off" };
         let view = if self.silhouette { "silhouette" } else { "original" };
-        let text = format!("sound {}\nmusic {}\nname {}\nhouse {}\nview {view}\nair {}\n", on(self.sound), on(self.music), clean(&self.name), self.house, on(self.air));
+        let text = format!("sound {}\nmusic {}\nname {}\nhouse {}\nview {view}\nair {}\nmouse {}\n", on(self.sound), on(self.music), clean(&self.name), self.house, on(self.air), if self.rel_mouse { "relative" } else { "absolute" });
         let _ = std::fs::write(p, text);
     }
 }
