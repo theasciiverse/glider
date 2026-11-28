@@ -123,7 +123,7 @@ only over the value it was made for:
 
 ## Known gaps (2026-10-27)
 
-Version 0.8.0 (2026-10-28). What comes next, release by release, is in `ROADMAP.md`.
+Version 0.9.0 (2026-11-28). What comes next, release by release, is in `ROADMAP.md`.
 
 
   `DISSOLVE_TICKS` = 12 is an estimate.

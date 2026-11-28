@@ -1,7 +1,7 @@
 # Roadmap
 
-Glider is at 0.8.0 (2026-10-28): the whole game plays, from Calhoun's own
-files; what Glider 4 had beyond that is still to come. 1.0.0 is when
+Glider is at 0.9.0 (2026-11-28): the whole of Glider 4 plays, from
+Calhoun's own files; the Room Editor is still to come. 1.0.0 is when
 everything below is in.
 
 ## 0.8.0: built
@@ -19,7 +19,7 @@ everything below is in.
   default (Windows Gaming Input) only reports to a program with a focused
   window of its own, which a terminal game never has
 
-## 0.9.0: the rest of the game
+## 0.9.0: the rest of the game (built 2026-11-28)
 
 - [x] Saved games, in Glider 4's own file format; S on the pause screen,
   G on the title screen, or a saved game named on the command line
