@@ -1,8 +1,8 @@
 #!/bin/sh
 # Records the catalog preview, asciiverse/glider.cast, to hub/RECORDING.md:
-# 100x30, Hands-off House playing itself (--watch), in the silhouette view,
-# switching to the original view about a third of the way in and back at
-# two thirds.
+# 100x30, Hands-off House playing itself (--watch): the silhouette view,
+# then Calhoun's colour art, then his black-and-white art, then back to
+# the silhouette with the air currents shown.
 # Runs asciinema in a detached tmux pane, so nothing from this terminal
 # gets in; a throwaway HOME and data folder keep the settings untouched.
 #
@@ -19,11 +19,15 @@ tmux new-session -d -s glider-rec -x 100 -y 30 \
    asciinema rec --window-size 100x30 --idle-time-limit 2 \
      --capture-env TERM,COLORTERM,LANG --title Glider \
      --command 'glider --watch --mute --silhouette \"Hands-off House\"' $out"
-sleep 20
+sleep 14
 tmux send-keys -t glider-rec v
-sleep 16
+sleep 12
 tmux send-keys -t glider-rec v
-sleep 16
+sleep 12
+tmux send-keys -t glider-rec v
+sleep 0.5
+tmux send-keys -t glider-rec c
+sleep 12
 tmux send-keys -t glider-rec C-c
 sleep 2
 ls -la "$out"
