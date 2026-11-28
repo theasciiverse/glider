@@ -13,6 +13,7 @@
 //! Time is the Mac's `TickCount`, 60 a second; a frame is two ticks.
 
 use crate::house::{House, Library, MAX_ROOMS, Object, Rect, names_a_file};
+use crate::savegame::SavedGame;
 
 // room object codes
 pub const TABLE: i32 = 1;
@@ -287,6 +288,12 @@ pub struct Game {
     pub room_visits: [bool; MAX_ROOMS + 1],
     pub score_is_rolling: bool,
     pub mortals: i32,
+    /// `refuseHigh`: no high score for this game (Ozma's fifty gliders, or a
+    /// game that was saved or restored, as in Glider).
+    pub refuse_high: bool,
+    /// `workingGameNumber`: the Mac's clock when the game began, kept in
+    /// saved games.
+    pub game_number: i32,
 
     pub glider: Glider,
     pub life_normal: bool,
@@ -354,6 +361,8 @@ impl Game {
             room_visits: [false; MAX_ROOMS + 1],
             score_is_rolling: false,
             mortals: 5,
+            refuse_high: false,
+            game_number: 0,
             glider: Glider::default(),
             life_normal: false,
             lift_amount: 0,
@@ -453,6 +462,8 @@ impl Game {
         self.play_bass_time = K_BONUS_TIME_TO_BEAT / K_BASS_FRACT + K_MIN_BASS_LOOP;
         self.room_visits = [false; MAX_ROOMS + 1];
         self.mortals = if ozma { 50 } else { 5 };
+        self.refuse_high = ozma;
+        self.game_number = mac_now();
         self.entered_left = true;
         self.glider.is_right = true;
         self.glider.bands = 0;
@@ -1725,6 +1736,87 @@ impl Game {
         self.fx.clear();
     }
 
+    /// WriteGame: the game as Glider 4 saves it. The room the glider is in
+    /// is saved as if it were being left now (prizes taken stay taken, lights
+    /// turned on stay on); the game itself is not changed.
+    pub fn to_saved(&self, house_dir: Option<std::path::PathBuf>) -> SavedGame {
+        let mut house = self.house.clone();
+        let r = self.room_at.clamp(1, MAX_ROOMS as i32) as usize;
+        for i in 1..=self.n_objects.min(16) {
+            match self.event_kind[i][0] {
+                AWARD_IT | EXTRA_IT | ENERGIZE_IT | BAND_IT => house.rooms[r].objects[i - 1].amount = self.event_kind[i][1] as i32,
+                LIGHT_IT | AIR_ON_IT => {
+                    if !self.lights_out && !self.air_out {
+                        house.rooms[r].condition = 0;
+                    }
+                }
+                _ => {}
+            }
+        }
+        SavedGame {
+            house_stamp: house.time_stamp,
+            room_at: self.room_at,
+            rooms_passed: self.rooms_passed,
+            mortals: self.mortals,
+            bands: self.glider.bands,
+            energy: self.glider.energy,
+            is_right: self.glider.is_right,
+            entered_left: self.entered_left,
+            room_score: self.room_score,
+            supp_score: self.supp_score,
+            game_number: self.game_number,
+            which_house: self.house_name.clone(),
+            first_house: self.first_house.clone(),
+            visits: self.room_visits,
+            rooms: SavedGame::rooms_of(&house),
+            house_dir,
+        }
+    }
+
+    /// ReadGame and GetGame: a saved game, back where it was saved, the glider
+    /// fading in at the side of the room it came in by. Returns a warning
+    /// when the house was changed since (Glider plays on after saying so).
+    pub fn restore(&mut self, s: &SavedGame) -> Result<Option<String>, String> {
+        let Some(mut house) = self.lib.load(&s.which_house) else {
+            return Err(format!("the house {:?} is not here", crate::mac::mac_roman(&s.which_house)));
+        };
+        let warn = (house.time_stamp != s.house_stamp).then(|| "the house was changed since this game was saved".to_string());
+        s.apply_rooms(&mut house);
+        self.house = house;
+        self.house_name = s.which_house.clone();
+        self.first_house = s.first_house.clone();
+        self.room_at = s.room_at.clamp(1, self.house.n_rooms.max(1));
+        self.rooms_passed = s.rooms_passed;
+        self.mortals = s.mortals;
+        self.glider = Glider::default();
+        self.glider.bands = s.bands;
+        self.glider.energy = s.energy;
+        self.glider.for_vel = 4;
+        self.glider.is_right = s.is_right;
+        self.glider.mode = NORMAL;
+        self.entered_left = s.entered_left;
+        self.room_visits = s.visits;
+        self.supp_score = s.supp_score;
+        self.game_number = s.game_number;
+        // ReadGame recalculates the room score before the visits are back,
+        // which shows a wrong score until the next room; here after
+        self.calc_room_score();
+        self.roll_score = self.room_score + self.supp_score;
+        self.reset_glider();
+        self.playing = true;
+        self.refuse_high = true;
+        self.score_is_rolling = false;
+        self.float_points = None;
+        self.side_you_cant_exit = WHO_CARES;
+        self.loops_thru_room = 0;
+        self.bass_loop = 0;
+        self.play_bass_time = K_BONUS_TIME_TO_BEAT / K_BASS_FRACT + K_MIN_BASS_LOOP;
+        self.ready_room();
+        self.fx.push(Fx::Dissolve);
+        self.ticks += DISSOLVE_TICKS;
+        Ok(warn)
+    }
+
     fn place_glider(&mut self, dest: Rect) {
         let g = &mut self.glider;
         g.dest = dest;
@@ -1916,6 +2008,12 @@ impl Game {
             self.ticks += DISSOLVE_TICKS;
         }
     }
+}
+
+/// GetDateTime: seconds since 1 January 1904, as a Mac counts them.
+fn mac_now() -> i32 {
+    let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    (unix + 2_082_844_800) as u32 as i32
 }
 
 /// The speed that throws a ball, toast or fish from `reset` (a bottom in

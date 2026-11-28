@@ -117,6 +117,9 @@ pub struct Room {
 pub struct House {
     pub version: i32,
     pub n_rooms: i32,
+    /// `timeStamp`: when the Room Editor last saved the house. A saved game
+    /// keeps it, to tell when the house changed under it.
+    pub time_stamp: i32,
     pub next_file: Vec<u8>,
     pub first_file: Vec<u8>,
     /// Rooms 1 to 40 at indexes 1 to 40; index 0 is unused, as in the Pascal.
@@ -173,6 +176,7 @@ impl House {
         Some(House {
             version,
             n_rooms: be16(d, 2).clamp(0, MAX_ROOMS as i32),
+            time_stamp: be32(d, 4),
             next_file: pstring(&d[1202..1236]),
             first_file: pstring(&d[1236..1270]),
             rooms,

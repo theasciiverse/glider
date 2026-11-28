@@ -8,6 +8,7 @@ mod house;
 mod input;
 mod mac;
 mod save;
+mod savegame;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -46,7 +47,8 @@ everything else is in the way.
 usage: glider [options] [HOUSE]
 
   HOUSE           a built-in house by name (\"Mad House\") or a Glider 4
-                  house file on disk; its next files are looked for beside it
+                  house file on disk; its next files are looked for beside it.
+                  A Glider 4 saved game here flies on from where it was saved
   --houses        list the built-in houses
   --mute          no sound
   --watch         no controls: for houses that play themselves
@@ -58,7 +60,9 @@ usage: glider [options] [HOUSE]
 Keys: left and right (arrows, or , and .) fly; Up or Enter burns battery;
 Space or Down fires a rubber band. Or steer with the mouse: left or right
 of the room's middle, the button boosts. Tab pauses, M sound, B music,
-Q ends the game. V switches between the two views.
+Q ends the game. V switches between the two views. S on the pause screen
+saves the game; G on the title screen goes on with it (a saved game does
+not go on the high scores, as in Glider).
 
 Logging: RUST_LOG=debug glider 2>glider.log";
 
@@ -99,6 +103,10 @@ struct App {
     quit: bool,
     seed: u32,
     ticks: u64,
+    /// Where this game is saved: the file it came from, else the house's slot.
+    game_file: Option<PathBuf>,
+    /// A line for the status bar, until the tick given.
+    note: Option<(String, u64)>,
 }
 
 fn seed_now() -> u32 {
@@ -116,6 +124,83 @@ impl App {
         mac::mac_roman(&self.house_name)
     }
 
+    fn say(&mut self, s: impl Into<String>) {
+        let s = s.into();
+        log::info!("note {s:?}");
+        self.note = Some((s, self.ticks + 240));
+    }
+
+    /// The slot for the house on the title screen.
+    fn slot(&self) -> Option<PathBuf> {
+        savegame::slot(&self.house_label())
+    }
+
+    /// Save Game, from the pause screen. A game once saved no longer goes on
+    /// the high scores, as in Glider.
+    fn save_game(&mut self) {
+        let Some(g) = &mut self.game else { return };
+        if !g.playing {
+            return;
+        }
+        let path = self.game_file.clone().or_else(|| savegame::slot(&mac::mac_roman(&g.first_house)));
+        let Some(path) = path else {
+            self.say("No folder to save in.");
+            return;
+        };
+        let s = g.to_saved(self.lib.dir.clone());
+        match s.write(&path) {
+            Ok(()) => {
+                g.refuse_high = true;
+                log::info!("game saved to {} room={} score={}", path.display(), s.room_at, s.room_score + s.supp_score);
+                self.game_file = Some(path);
+                self.say("Game saved. (A saved game does not go on the high scores.)");
+            }
+            Err(e) => {
+                log::warn!("save failed: {e}");
+                self.say(format!("Not saved: {e}"));
+            }
+        }
+    }
+
+    /// Open a saved game and fly on from it.
+    fn resume_game(&mut self, path: &std::path::Path) {
+        let s = match savegame::SavedGame::read(path) {
+            Ok(s) => s,
+            Err(e) => {
+                self.say(e);
+                return;
+            }
+        };
+        // the house: beside the saved game's house folder, else where the
+        // current house comes from, else built in
+        let lib = match &s.house_dir {
+            Some(d) if d.is_dir() => Library { dir: Some(d.clone()) },
+            _ => self.lib.clone(),
+        };
+        let mut g = Game::new(lib.clone(), &s.which_house, self.house.clone(), self.method(), seed_now());
+        match g.restore(&s) {
+            Ok(warn) => {
+                log::info!("game restored from {} house={:?} room={}", path.display(), mac::mac_roman(&s.which_house), s.room_at);
+                if let Some(first) = lib.load(&s.first_house) {
+                    self.house = first;
+                    self.house_name = s.first_house.clone();
+                }
+                self.lib = lib;
+                self.ozma = 0;
+                self.input.clear();
+                self.paused = false;
+                self.screen = Screen::Playing;
+                self.game = Some(g);
+                self.game_file = Some(path.to_path_buf());
+                self.after_step();
+                if let Some(w) = warn {
+                    self.say(format!("Careful: {w}."));
+                }
+            }
+            Err(e) => self.say(format!("Cannot restore: {e}.")),
+        }
+    }
+
     fn start_game(&mut self) {
         let mut g = Game::new(self.lib.clone(), &self.house_name, self.house.clone(), self.method(), seed_now());
         g.start(self.ozma >= 4);
@@ -125,6 +210,7 @@ impl App {
         self.paused = false;
         self.screen = Screen::Playing;
         self.game = Some(g);
+        self.game_file = None;
         self.after_step();
     }
 
@@ -180,7 +266,7 @@ impl App {
         let room = mac::mac_roman(&g.room().name);
         log::info!("game over house={house:?} score={} rooms={rooms}", g.score());
         let s = Score { house: house.clone(), score: g.score(), rooms, name: self.settings.name.clone(), room };
-        if !self.watch && self.scores.qualifies(&house, s.score) {
+        if !self.watch && !g.refuse_high && self.scores.qualifies(&house, s.score) {
             self.name = self.settings.name.clone();
             self.last_score = Some(s);
             self.screen = Screen::Name;
@@ -304,6 +390,10 @@ impl App {
                     }
                     Cmd::Help => self.screen = Screen::Help(1),
                     Cmd::Scores => self.screen = Screen::Scores,
+                    Cmd::Char('g' | 'G') => match self.slot() {
+                        Some(p) if p.is_file() => self.resume_game(&p),
+                        _ => self.say("No saved game for this house."),
+                    },
                     Cmd::Char(ch) => {
                         // "Ozma" on the title screen: fifty gliders, as in Glider
                         let code = ['O', 'z', 'm', 'a'];
@@ -350,6 +440,7 @@ impl App {
                                 self.input.clear();
                             }
                             Cmd::Quit => self.end_game(),
+                            Cmd::Char('s' | 'S') => self.save_game(),
                             _ => {}
                         }
                     } else {
@@ -496,7 +587,7 @@ impl App {
                 view::draw_labels(buf, &placed, &labels);
                 if text_rows > 0 {
                     let line = if self.paused {
-                        "Paused.  Tab or Enter to fly on, Q to end the game, V view".to_string()
+                        "Paused.  Tab or Enter to fly on, S save the game, Q end it, V view".to_string()
                     } else if let Some(g) = &self.game {
                         let gl = &g.glider;
                         let mut s = format!("{}  {}   score {}   gliders {}", mac::mac_roman(&g.room().name), g.rooms_passed.max(0), g.roll_score, (g.mortals - 1).max(0));
@@ -521,8 +612,9 @@ impl App {
             Screen::Title | Screen::Playing => {
                 view::draw(buf, &self.title_picture(), &placed);
                 if text_rows > 0 {
+                    let saved = if self.slot().is_some_and(|p| p.is_file()) { "  G saved game" } else { "" };
                     let s = format!(
-                        "{}   Enter fly  L house  T scores  ? help  V view  M sound {}  B music {}  Q quit",
+                        "{}   Enter fly{saved}  L house  T scores  ? help  V view  M sound {}  B music {}  Q quit",
                         self.house_label(),
                         on_off(self.audio.sound),
                         on_off(self.audio.music)
@@ -579,6 +671,15 @@ impl App {
                 put_centred(buf, area, area.bottom().saturating_sub(1), "Any key", dim);
             }
         }
+        if let Some((note, until)) = &self.note
+            && self.ticks < *until
+            && text_rows > 0
+        {
+            for x in area.x..area.right() {
+                buf[(x, status_y)].set_char(' ').set_style(bg);
+            }
+            put_centred(buf, area, status_y, note, hi);
+        }
     }
 }
 
@@ -630,6 +731,9 @@ fn main() -> io::Result<()> {
     let settings = Settings::load();
     // a house named on the command line: built in, or a file
     let wanted = args.iter().rev().find(|a| !a.starts_with("--") && Some(*a) != value("--shot").as_ref()).cloned();
+    // or a saved game, to fly on from
+    let saved_game = wanted.as_ref().filter(|w| PathBuf::from(w).is_file() && savegame::SavedGame::read(w.as_ref()).is_ok()).map(PathBuf::from);
+    let wanted = if saved_game.is_some() { None } else { wanted };
     let (lib, house_name, house) = match &wanted {
         Some(w) if PathBuf::from(w).is_file() => match Library::open(w.as_ref()) {
             Some(x) => x,
@@ -682,6 +786,8 @@ fn main() -> io::Result<()> {
         quit: false,
         seed: seed_now(),
         ticks: 0,
+        game_file: None,
+        note: None,
         settings,
         a,
     };
@@ -711,6 +817,8 @@ fn main() -> io::Result<()> {
     log::info!("start kitty_keyboard={kitty} pad={:?} audio={} house={:?}", app.input.pad_name, app.audio.available(), app.house_label());
     if app.watch {
         app.start_game();
+    } else if let Some(p) = &saved_game {
+        app.resume_game(p);
     }
     let result = run(&mut terminal, &mut app);
 

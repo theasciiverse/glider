@@ -53,6 +53,14 @@ The game reads Calhoun's files directly, at start-up, nothing extracted:
   its clock so timers (outlets, toasters, darts) run on through them as on a Mac.
 - `src/view.rs`: half blocks, square Mac pixels, each terminal pixel the average of
   the Mac pixels under it.
+- `src/savegame.rs`: saved games in Glider 4's `gameRec` (G-FileInNOut.p, 4060
+  bytes, packed as the house files are), plus an optional `AVDIR` trailer naming
+  the folder of a house from disk; one slot per starting house in the data
+  folder's `saved/`. S on the pause screen saves (`Game::to_saved`, WriteGame's
+  view of the current room), G on the title screen or a saved game file on the
+  command line restores (`Game::restore`, ReadGame and GetGame). As in Glider a
+  saved or restored game sets `refuseHigh`, and so does Ozma. Not checked
+  against a saved game from a real Mac (none at hand).
 - `src/input.rs`, `src/audio.rs` (4 effect voices + music + bass, 22254 Hz),
   `src/save.rs` (`$XDG_DATA_HOME/glider`: scores.txt per house, glider.cfg).
 
@@ -112,7 +120,7 @@ Version 0.8.0 (2026-10-28). What comes next, release by release, is in `ROADMAP.
 
 
   `DISSOLVE_TICKS` = 12 is an estimate.
-- Not done: saved games, help screen idle demos (STR# 131), air currents visible
+- Not done: help screen idle demos (STR# 131), air currents visible
   (ppat 128/129), relative mouse, B&W art, the Room Editor.
 - System font (Chicago) text is drawn with family 16 instead: Chicago is not in
   Glider.r.

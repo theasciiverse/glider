@@ -21,7 +21,8 @@ everything below is in.
 
 ## 0.9.0: the rest of the game
 
-- [ ] Saved games
+- [x] Saved games, in Glider 4's own file format; S on the pause screen,
+  G on the title screen, or a saved game named on the command line
 - [ ] Air currents shown, as the original draws them
 - [ ] The help screen's idle demos
 - [ ] Relative mouse control

@@ -406,3 +406,66 @@ fn search_hands_off_patch() {
         v += var("STEP", 5);
     }
 }
+
+/// A game saved part way through Hands-off House comes back as it was: the
+/// room, the score, the gliders, the rooms flown and the prizes taken; and it
+/// no longer goes on the high scores.
+#[test]
+fn a_saved_game_comes_back() {
+    let lib = Library::default();
+    let mut g = Game::new(lib.clone(), b"Hands-off House", lib.load(b"Hands-off House").unwrap(), Method::HoldKey, 1);
+    g.start(false);
+    while g.playing && g.room_at < 6 {
+        g.step(Controls::default());
+        g.sounds.clear();
+        g.fx.clear();
+    }
+    assert!(g.playing && g.room_at > 3, "the glider should be well into the house (room {})", g.room_at);
+    // somewhere the glider is flying normally, not between rooms
+    for _ in 0..200 {
+        if g.glider.mode == crate::game::NORMAL {
+            break;
+        }
+        g.step(Controls::default());
+    }
+    let s = g.to_saved(None);
+    let bytes = s.to_bytes();
+    let back = crate::savegame::SavedGame::parse(&bytes).unwrap();
+    assert_eq!(back, s);
+    let lib = Library::default();
+    let h = lib.load(b"Hands-off House").unwrap();
+    let mut r = Game::new(lib, b"Hands-off House", h, Method::HoldKey, 99);
+    assert_eq!(r.restore(&back).unwrap(), None, "the house has not changed");
+    assert_eq!(r.room_at, g.room_at);
+    assert_eq!(r.rooms_passed, g.rooms_passed);
+    assert_eq!(r.score(), g.score());
+    assert_eq!(r.mortals, g.mortals);
+    assert_eq!((r.glider.bands, r.glider.energy), (g.glider.bands, g.glider.energy));
+    assert_eq!(r.room_visits, g.room_visits);
+    for room in 1..=crate::house::MAX_ROOMS {
+        if room as i32 == g.room_at {
+            continue;
+        }
+        let a: Vec<_> = r.house.rooms[room].objects.iter().map(|o| (o.amount, o.extra, o.is_on)).collect();
+        let b: Vec<_> = g.house.rooms[room].objects.iter().map(|o| (o.amount, o.extra, o.is_on)).collect();
+        assert_eq!(a, b, "room {room}");
+        assert_eq!(r.house.rooms[room].condition, g.house.rooms[room].condition, "room {room}");
+    }
+    assert!(r.refuse_high && r.playing);
+    // and it flies on
+    for _ in 0..600 {
+        r.step(Controls::default());
+    }
+}
+
+/// A saved game for a house that has changed since says so, as Glider did.
+#[test]
+fn a_changed_house_is_noticed() {
+    let (g, _, _) = watch("The House", 3, 120);
+    let mut s = g.to_saved(None);
+    s.house_stamp ^= 1;
+    let lib = Library::default();
+    let h = lib.load(b"The House").unwrap();
+    let mut r = Game::new(lib, b"The House", h, Method::HoldKey, 5);
+    assert!(r.restore(&s).unwrap().is_some());
+}
