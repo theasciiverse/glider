@@ -23,7 +23,8 @@ everything below is in.
 
 - [x] Saved games, in Glider 4's own file format; S on the pause screen,
   G on the title screen, or a saved game named on the command line
-- [ ] Air currents shown, as the original draws them
+- [x] Air currents shown, as the original draws them (ppat 128 and 129;
+  C or `--air` switches, off by default as in Glider)
 - [ ] The help screen's idle demos
 - [ ] Relative mouse control
 - [ ] The black-and-white art

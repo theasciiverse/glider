@@ -334,6 +334,9 @@ pub struct Game {
     /// The room's still picture must be built again (a new room, the
     /// lights going on, a prize taken).
     pub room_dirty: bool,
+    /// Air is Visible (Glider's Options menu): how the room is drawn, not
+    /// how it plays.
+    pub air_visible: bool,
     pub sounds: Vec<i32>,
     pub fx: Vec<Fx>,
 }
@@ -393,6 +396,7 @@ impl Game {
             bass_loop: 0,
             play_bass_time: 0,
             room_dirty: true,
+            air_visible: false,
             sounds: Vec::new(),
             fx: Vec::new(),
         }

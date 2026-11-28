@@ -356,6 +356,61 @@ impl Font {
 }
 
 /// A Pascal string from a byte slice whose first byte is the length.
+/// An 8x8 QuickDraw pattern: row by row, true where the pen draws.
+pub type Pattern = [[bool; 8]; 8];
+
+/// One pattern from a `PAT#` list (1-based, as GetIndPattern counts).
+pub fn ind_pattern(v: &[u8], index: usize) -> Option<Pattern> {
+    let n = be16(v, 0) as usize;
+    if index == 0 || index > n {
+        return None;
+    }
+    let at = 2 + (index - 1) * 8;
+    let rows = v.get(at..at + 8)?;
+    let mut p = [[false; 8]; 8];
+    for (y, b) in rows.iter().enumerate() {
+        for (x, px) in p[y].iter_mut().enumerate() {
+            *px = b & (0x80 >> x) != 0;
+        }
+    }
+    Some(p)
+}
+
+/// A colour pattern (`ppat` of type 1, an indexed pixel map of 8x8 and its
+/// colour table): each pixel's colour, row by row.
+pub fn ppat(v: &[u8]) -> Option<[[Rgb; 8]; 8]> {
+    if be16(v, 0) != 1 {
+        return None;
+    }
+    let map = be32(v, 2) as usize;
+    let data = be32(v, 6) as usize;
+    let row_bytes = (be16(v, map + 4) & 0x3FFF) as usize;
+    let size = be16(v, map + 32) as usize;
+    let table = be32(v, map + 42) as usize;
+    if !matches!(size, 1 | 2 | 4 | 8) || row_bytes == 0 {
+        return None;
+    }
+    let entries = be16(v, table + 6) as usize + 1;
+    let mut colours = vec![[0u8; 3]; 256];
+    for i in 0..entries {
+        let at = table + 8 + i * 8;
+        let idx = be16(v, at) as usize & 0xFF;
+        // ctFlags' high bit says the values are not indexes; Glider's are 0 to 3
+        let idx = if be16(v, table + 4) & 0x8000 != 0 { i } else { idx };
+        colours[idx] = [v[at + 2], v[at + 4], v[at + 6]];
+    }
+    let mut out = [[[0u8; 3]; 8]; 8];
+    for (y, row) in out.iter_mut().enumerate() {
+        for (x, px) in row.iter_mut().enumerate() {
+            let bit = x * size;
+            let byte = *v.get(data + y * row_bytes + bit / 8)? as usize;
+            let shift = 8 - size - bit % 8;
+            *px = colours[(byte >> shift) & ((1 << size) - 1)];
+        }
+    }
+    Some(out)
+}
+
 pub fn pstring(b: &[u8]) -> Vec<u8> {
     let n = (b[0] as usize).min(b.len() - 1);
     b[1..1 + n].to_vec()

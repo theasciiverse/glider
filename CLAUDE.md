@@ -120,10 +120,21 @@ Version 0.8.0 (2026-10-28). What comes next, release by release, is in `ROADMAP.
 
 
   `DISSOLVE_TICKS` = 12 is an estimate.
-- Not done: help screen idle demos (STR# 131), air currents visible
-  (ppat 128/129), relative mouse, B&W art, the Room Editor.
+- Not done: help screen idle demos (STR# 131), relative mouse, B&W art, the Room Editor.
 - System font (Chicago) text is drawn with family 16 instead: Chicago is not in
   Glider.r.
+
+## Air is Visible
+
+Glider's Options menu item, off by default as there: C (or F3, `--air`)
+switches it, saved in glider.cfg. DrawAllObjects paints each floor and ceiling
+vent's, duct's and candle's event rectangle in ppat 128 and each fan's in ppat
+129 (`mac::ppat`, white see-through as PenMode srcCopy + transparent), right
+after the object, so later objects cover it. In black and white the patterns
+are PAT# 128's first two (`Assets::air_bw`). Unlike Glider, which says the
+change shows from the next room, the room is redrawn at once.
+`cargo test --release dump_room -- --ignored` (HOUSE, ROOM, LOOK, AIR, OUT)
+writes a room's picture as a PPM for looking at.
 
 ## Views (2026-10-27)
 

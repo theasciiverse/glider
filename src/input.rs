@@ -39,6 +39,8 @@ pub enum Cmd {
     Houses,
     Scores,
     View,
+    /// Air is Visible, or not.
+    Air,
     Exit,
     Any,
     Char(char),
@@ -155,6 +157,7 @@ impl Input {
             KeyCode::Char('l' | 'L') => self.cmds.push(Cmd::Houses),
             KeyCode::Char('t' | 'T') => self.cmds.push(Cmd::Scores),
             KeyCode::Char('v' | 'V') | KeyCode::F(2) => self.cmds.push(Cmd::View),
+            KeyCode::Char('c' | 'C') | KeyCode::F(3) => self.cmds.push(Cmd::Air),
             _ => {}
         }
     }

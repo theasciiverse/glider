@@ -436,6 +436,20 @@ fn flat_window(c: &mut Canvas, o: &Object) {
 
 /// The room as it stands, without anything that moves: LoadABackground,
 /// ArrangeTiles and DrawAllObjects.
+/// PaintRect in an air pattern, its white left alone as srcCopy +
+/// transparent does.
+fn air(c: &mut Canvas, a: &Assets, r: Rect, which: usize, _look: Look) {
+    for y in r.top.max(0)..r.bottom.min(342) {
+        for x in r.left.max(0)..r.right.min(512) {
+            let (px, py) = (x.rem_euclid(8) as usize, y.rem_euclid(8) as usize);
+            let col = a.air[which][py][px];
+            if col != [255; 3] {
+                c.set(x, y, col);
+            }
+        }
+    }
+}
+
 pub fn room_picture(a: &Assets, g: &Game, look: Look) -> Canvas {
     let mut c = Canvas::new();
     if look == Look::Silhouette {
@@ -470,7 +484,7 @@ pub fn room_picture(a: &Assets, g: &Game, look: Look) -> Canvas {
         }
         c.soften(4, 0.5);
     }
-    for o in objects {
+    for (i, o) in objects.iter().enumerate() {
         let s = src_rect(o.kind);
         match o.kind {
             TABLE if flat => flat_table(&mut c, a, o.bound),
@@ -511,6 +525,18 @@ pub fn room_picture(a: &Assets, g: &Game, look: Look) -> Canvas {
             UP_STAR => c.copy_bits(&a.stair_up, R(0, 0, a.stair_up.w, a.stair_up.h), o.bound),
             DN_STAR => c.copy_bits(&a.stair_down, R(0, 0, a.stair_down.w, a.stair_down.h), o.bound),
             _ => {}
+        }
+        // Air is Visible: the air each vent, candle and fan moves, painted
+        // over it in its own pattern (DrawAllObjects)
+        if g.air_visible {
+            let which = match o.kind {
+                FLR_VNT..=CANDLE => Some(0),
+                LFT_FAN | RIT_FAN => Some(1),
+                _ => None,
+            };
+            if let Some(w) = which {
+                air(&mut c, a, g.event_rect[i + 1], w, look);
+            }
         }
     }
     // what a later object covers (a clock's feet behind the table top) is

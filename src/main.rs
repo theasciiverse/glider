@@ -55,6 +55,8 @@ usage: glider [options] [HOUSE]
                   (Hands-off House)
   --silhouette    the silhouette view (Braille shapes, box-drawn furniture)
   --original      Calhoun's art in half blocks
+  --air           air is visible: the currents of vents, candles and fans
+                  drawn as Glider draws them (C switches)
   --version       print the version
 
 Keys: left and right (arrows, or , and .) fly; Up or Enter burns battery;
@@ -178,6 +180,7 @@ impl App {
             _ => self.lib.clone(),
         };
         let mut g = Game::new(lib.clone(), &s.which_house, self.house.clone(), self.method(), seed_now());
+        g.air_visible = self.settings.air;
         match g.restore(&s) {
             Ok(warn) => {
                 log::info!("game restored from {} house={:?} room={}", path.display(), mac::mac_roman(&s.which_house), s.room_at);
@@ -203,6 +206,7 @@ impl App {
 
     fn start_game(&mut self) {
         let mut g = Game::new(self.lib.clone(), &self.house_name, self.house.clone(), self.method(), seed_now());
+        g.air_visible = self.settings.air;
         g.start(self.ozma >= 4);
         log::info!("game start house={:?} method={:?} ozma={}", self.house_label(), g.method, self.ozma >= 4);
         self.ozma = 0;
@@ -363,6 +367,17 @@ impl App {
                 }
                 Cmd::View => {
                     self.set_look(if self.look == Look::Original { Look::Silhouette } else { Look::Original });
+                    continue;
+                }
+                Cmd::Air => {
+                    self.settings.air = !self.settings.air;
+                    log::info!("air visible {}", self.settings.air);
+                    self.say(if self.settings.air { "Air is visible." } else { "Air is invisible." });
+                    if let Some(g) = &mut self.game {
+                        g.air_visible = self.settings.air;
+                    }
+                    let look = self.look;
+                    self.set_look(look);
                     continue;
                 }
                 _ => {}
@@ -587,7 +602,7 @@ impl App {
                 view::draw_labels(buf, &placed, &labels);
                 if text_rows > 0 {
                     let line = if self.paused {
-                        "Paused.  Tab or Enter to fly on, S save the game, Q end it, V view".to_string()
+                        "Paused.  Tab or Enter to fly on, S save the game, Q end it, V view, C air".to_string()
                     } else if let Some(g) = &self.game {
                         let gl = &g.glider;
                         let mut s = format!("{}  {}   score {}   gliders {}", mac::mac_roman(&g.room().name), g.rooms_passed.max(0), g.roll_score, (g.mortals - 1).max(0));
@@ -798,6 +813,9 @@ fn main() -> io::Result<()> {
     }
     if has("--silhouette") {
         app.look = Look::Silhouette;
+    }
+    if has("--air") {
+        app.settings.air = true;
     }
 
     if let Some(n) = value("--shot").and_then(|v| v.parse::<u32>().ok()) {

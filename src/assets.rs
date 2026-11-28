@@ -30,6 +30,12 @@ pub struct Assets {
     pub sounds: Vec<Option<Sound>>,
     /// STR# 131: the title screen's messages.
     pub demo_strings: Vec<String>,
+    /// ppat 128 and 129: the air over vents and candles, and before fans,
+    /// when air is visible. White is see-through (PenMode srcCopy +
+    /// transparent).
+    pub air: [[[mac::Rgb; 8]; 8]; 2],
+    /// PAT# 128, patterns 1 and 2: the same in black and white.
+    pub air_bw: [mac::Pattern; 2],
 }
 
 fn pict(r: &Resources, id: i16) -> Image {
@@ -79,6 +85,8 @@ impl Assets {
             font: font(2060),
             sounds: (0..=30).map(|n| if n == 0 { None } else { snd.get(&(*b"snd ", 1000 + n)).and_then(|v| mac::snd(v)) }).collect(),
             demo_strings: strings(&app, 131),
+            air: [128, 129].map(|id| app.get(&(*b"ppat", id)).and_then(|v| mac::ppat(v)).expect("Glider.r carries the air patterns")),
+            air_bw: [1, 2].map(|i| app.get(&(*b"PAT#", 128)).and_then(|v| mac::ind_pattern(v, i)).expect("Glider.r carries PAT# 128")),
         }
     }
 
@@ -108,5 +116,10 @@ mod tests {
         assert_eq!((a.objects.w, a.objects.h), (512, 342));
         assert_eq!(a.sounds.iter().flatten().count(), 30);
         assert!(a.sounds.iter().flatten().all(|s| s.rate > 11_000 && !s.data.is_empty()));
+        // the air: blues on white, the black-and-white patterns from PAT# 128
+        assert_eq!(a.air[0][0][0], [0, 0, 0xD4]);
+        assert_eq!(a.air[0][0][1], [0x02, 0xAB, 0xEA]);
+        assert_eq!(a.air[0][0][2], [255, 255, 255]);
+        assert_eq!(a.air_bw[0][0], [true, true, false, false, true, true, false, false]);
     }
 }

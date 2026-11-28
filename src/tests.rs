@@ -469,3 +469,31 @@ fn a_changed_house_is_noticed() {
     let mut r = Game::new(lib, b"The House", h, Method::HoldKey, 5);
     assert!(r.restore(&s).unwrap().is_some());
 }
+
+/// A room's picture as a PPM, for looking at: `HOUSE`, `ROOM`, `LOOK`
+/// (original or silhouette), `AIR=1`, `OUT` (a .ppm path).
+/// `cargo test --release dump_room -- --ignored`
+#[test]
+#[ignore]
+fn dump_room() {
+    let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
+    let name = env("HOUSE", "The House");
+    let lib = Library::default();
+    let h = lib.load(name.as_bytes()).unwrap();
+    let mut g = Game::new(lib, name.as_bytes(), h, Method::HoldKey, 7);
+    g.air_visible = env("AIR", "0") == "1";
+    g.start(false);
+    g.warp(env("ROOM", "1").parse().unwrap());
+    let look = match env("LOOK", "original").as_str() {
+        "silhouette" => draw::Look::Silhouette,
+        _ => draw::Look::Original,
+    };
+    let a = Assets::load();
+    let c = draw::room_picture(&a, &g, look);
+    let c = draw::scene(&a, &g, &c, look);
+    let mut out = b"P6\n512 342\n255\n".to_vec();
+    for p in &c.px {
+        out.extend_from_slice(p);
+    }
+    std::fs::write(env("OUT", "room.ppm"), out).unwrap();
+}
