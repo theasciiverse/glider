@@ -45,6 +45,48 @@ pub fn shade(c: Rgb) -> Rgb {
     c.map(|v| (v as u32 * 9 / 20) as u8)
 }
 
+/// A colour picture as a Mac without colour shows it: black and white stay,
+/// the furniture's colours become the patterns Glider's black-and-white
+/// branches fill with (brown: gray, light brown: ltGray, dark gray: dkGray),
+/// the room name's red is white (it is white on black there), and any other
+/// colour the pattern nearest its lightness.
+pub fn mono(c: &Canvas) -> Canvas {
+    let mut out = c.clone();
+    for y in 0..H {
+        for x in 0..W {
+            let k = (y * W + x) as usize;
+            let p = c.px[k];
+            let level = match p {
+                BLACK => 0,
+                WHITE | RED => 4,
+                BROWN => 2,
+                LT_BROWN => 3,
+                DK_GRAY => 1,
+                _ => {
+                    let l = (p[0] as u32 * 30 + p[1] as u32 * 59 + p[2] as u32 * 11) / 100;
+                    (l * 5 / 256) as i32
+                }
+            };
+            out.px[k] = if pattern_level(level, x, y) { BLACK } else { WHITE };
+        }
+    }
+    out.fore.clear();
+    out
+}
+
+/// QuickDraw's black, dkGray, gray, ltGray and white patterns: is the pixel
+/// black? (dkGray $77DD77DD, gray $AA55AA55, ltGray $88228822.)
+fn pattern_level(level: i32, x: i32, y: i32) -> bool {
+    let row = |p: [u8; 4]| p[(y & 3) as usize] & (0x80 >> (x & 7)) != 0;
+    match level {
+        0 => true,
+        1 => row([0x77, 0xDD, 0x77, 0xDD]),
+        2 => row([0xAA, 0x55, 0xAA, 0x55]),
+        3 => row([0x88, 0x22, 0x88, 0x22]),
+        _ => false,
+    }
+}
+
 /// The 50% gray pattern, $AA55...: set where x + y is even.
 fn gray(x: i32, y: i32) -> bool {
     (x + y) & 1 == 0

@@ -127,7 +127,7 @@ Version 0.8.0 (2026-10-28). What comes next, release by release, is in `ROADMAP.
 
 
   `DISSOLVE_TICKS` = 12 is an estimate.
-- Not done: B&W art, the Room Editor.
+- Not done: the Room Editor.
 - System font (Chicago) text is drawn with family 16 instead: Chicago is not in
   Glider.r.
 
@@ -158,7 +158,19 @@ writes a room's picture as a PPM for looking at.
 
 ## Views (2026-10-27)
 
-Two looks, V switches, saved in glider.cfg (`--silhouette`, `--original`):
+Three looks, V cycles them, saved in glider.cfg (`--silhouette`, `--original`,
+`--bw`):
+
+- **Black and white** (`Look::Mono`): Calhoun's B&W Art (the same PICT numbers
+  as Color Art) and Glider.r's black-and-white title, PICT 200 (rIdleID). The
+  App swaps its `Assets` for `Assets::load_bw()` (kept once loaded). The
+  furniture is still drawn by the colour code; `gfx::mono` turns each picture
+  into black and white as Glider's B&W branches fill: brown gray, light brown
+  ltGray, dark gray dkGray, the room name's red white (white on black there),
+  anything else the pattern nearest its lightness. Air uses PAT# 128 in
+  patCopy. Small differences from the B&W branches remain: the shelf's frame
+  is drawn in the shelf's colour (black there), a tall cabinet's base black
+  (dkGray there).
 
 - **Original**: Calhoun's art in half blocks, each terminal pixel the average of
   the Mac pixels under it; the headline bar drawn as on the Mac.

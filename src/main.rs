@@ -56,6 +56,7 @@ usage: glider [options] [HOUSE]
                   (Hands-off House)
   --silhouette    the silhouette view (Braille shapes, box-drawn furniture)
   --original      Calhoun's art in half blocks
+  --bw            Calhoun's black-and-white art, as on a Mac without colour
   --air           air is visible: the currents of vents, candles and fans
                   drawn as Glider draws them (C switches)
   --version       print the version
@@ -64,7 +65,8 @@ Keys: left and right (arrows, or , and .) fly; Up or Enter burns battery;
 Space or Down fires a rubber band. Or steer with the mouse: left or right
 of the room's middle, the button boosts; R switches to relative mouse
 (the glider goes the way the mouse moves), as Glider's Controls menu had. Tab pauses, M sound, B music,
-Q ends the game. V switches between the two views. S on the pause screen
+Q ends the game. V switches between the three views (silhouette,
+Calhoun's colour art, his black and white). S on the pause screen
 saves the game; G on the title screen goes on with it (a saved game does
 not go on the high scores, as in Glider).
 
@@ -82,6 +84,8 @@ enum Screen {
 
 struct App {
     a: Assets,
+    /// The other art (colour or black and white), kept once loaded.
+    a_alt: Option<Assets>,
     audio: Audio,
     input: Input,
     settings: Settings,
@@ -237,7 +241,7 @@ impl App {
             return;
         }
         let mut still = self.room_pic.clone();
-        if self.look == Look::Original {
+        if self.look != Look::Silhouette {
             draw::headline(&mut still, &self.a, g);
         }
         let score = g.score();
@@ -258,7 +262,7 @@ impl App {
             _ => {
                 let mut c = self.room_pic.clone();
                 if let Some(g) = &self.game
-                    && self.look == Look::Original
+                    && self.look != Look::Silhouette
                 {
                     draw::headline(&mut c, &self.a, g);
                 }
@@ -377,7 +381,7 @@ impl App {
                     continue;
                 }
                 Cmd::View => {
-                    self.set_look(if self.look == Look::Original { Look::Silhouette } else { Look::Original });
+                    self.set_look(self.look.next());
                     continue;
                 }
                 Cmd::MouseMode => {
@@ -540,8 +544,13 @@ impl App {
 
     fn set_look(&mut self, look: Look) {
         log::info!("view {look:?}");
+        // into or out of black and white: the other art
+        if (look == Look::Mono) != (self.look == Look::Mono) {
+            let other = self.a_alt.take().unwrap_or_else(|| if look == Look::Mono { Assets::load_bw() } else { Assets::load() });
+            self.a_alt = Some(std::mem::replace(&mut self.a, other));
+        }
         self.look = look;
-        self.settings.silhouette = look == Look::Silhouette;
+        self.settings.view = look.name().to_string();
         if let Some(g) = &self.game {
             self.room_pic = draw::room_picture(&self.a, g, look);
             if self.shows.is_empty() {
@@ -566,6 +575,7 @@ impl App {
     fn present(&self, buf: &mut Buffer, c: &Canvas, placed: &view::Placed, edges: bool) {
         match self.look {
             Look::Original => view::draw(buf, c, placed),
+            Look::Mono => view::draw(buf, &gfx::mono(c), placed),
             Look::Silhouette => {
                 view::draw_braille(buf, c, placed);
                 if edges && let Some(g) = &self.game {
@@ -660,7 +670,8 @@ impl App {
                 }
             }
             Screen::Title | Screen::Playing => {
-                view::draw(buf, &self.idle.canvas(&self.a), &placed);
+                let idle = self.idle.canvas(&self.a);
+                view::draw(buf, &if self.look == Look::Mono { gfx::mono(&idle) } else { idle }, &placed);
                 view::draw_labels(buf, &placed, &self.idle.labels(&self.a));
                 if text_rows > 0 {
                     let saved = if self.slot().is_some_and(|p| p.is_file()) { "  G saved game" } else { "" };
@@ -822,7 +833,8 @@ fn main() -> io::Result<()> {
         house,
         game: None,
         room_pic: Canvas::new(),
-        look: if settings.silhouette { Look::Silhouette } else { Look::Original },
+        look: Look::Silhouette,
+        a_alt: None,
         shown: Canvas::new(),
         shows: Vec::new(),
         paused: false,
@@ -845,12 +857,17 @@ fn main() -> io::Result<()> {
     };
     app.shown = app.title_picture();
     let _ = app.seed;
+    let mut look = Look::from_name(&app.settings.view);
     if has("--original") {
-        app.look = Look::Original;
+        look = Look::Original;
     }
     if has("--silhouette") {
-        app.look = Look::Silhouette;
+        look = Look::Silhouette;
     }
+    if has("--bw") {
+        look = Look::Mono;
+    }
+    app.set_look(look);
     if has("--air") {
         app.settings.air = true;
     }

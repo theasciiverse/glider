@@ -59,7 +59,7 @@ fn every_room_of_every_house_sets_up_and_draws() {
             for _ in 0..3 {
                 g.step(Controls::default());
             }
-            for look in [draw::Look::Original, draw::Look::Silhouette] {
+            for look in [draw::Look::Original, draw::Look::Silhouette, draw::Look::Mono] {
                 let pic = draw::room_picture(&a, &g, look);
                 let _ = draw::scene(&a, &g, &pic, look);
             }
@@ -484,13 +484,11 @@ fn dump_room() {
     g.air_visible = env("AIR", "0") == "1";
     g.start(false);
     g.warp(env("ROOM", "1").parse().unwrap());
-    let look = match env("LOOK", "original").as_str() {
-        "silhouette" => draw::Look::Silhouette,
-        _ => draw::Look::Original,
-    };
-    let a = Assets::load();
+    let look = draw::Look::from_name(&env("LOOK", "original"));
+    let a = if look == draw::Look::Mono { Assets::load_bw() } else { Assets::load() };
     let c = draw::room_picture(&a, &g, look);
     let c = draw::scene(&a, &g, &c, look);
+    let c = if look == draw::Look::Mono { crate::gfx::mono(&c) } else { c };
     let mut out = b"P6\n512 342\n255\n".to_vec();
     for p in &c.px {
         out.extend_from_slice(p);
@@ -553,4 +551,18 @@ fn relative_mouse_thrusts_by_the_move() {
     g.step(Controls { mouse_dx: -12, ..Controls::default() });
     assert_eq!(g.glider.for_vel, -5);
     assert!(!g.glider.is_forward && g.glider.src_num == 1);
+}
+
+#[test]
+#[ignore]
+fn list_bw_art() {
+    let d = std::fs::read("Glider_405/B&W Art.bin").unwrap();
+    let r = crate::mac::resource_fork(crate::mac::macbinary_rsrc(&d));
+    let mut k: Vec<_> = r.keys().collect();
+    k.sort();
+    for (t, id) in k {
+        let v = &r[&(*t, *id)];
+        let dims = if t == b"PICT" { crate::mac::pict(v).map(|i| format!("{}x{}", i.w, i.h)).unwrap_or_else(|e| e) } else { String::new() };
+        println!("{} {id} {} {dims}", String::from_utf8_lossy(t), v.len());
+    }
 }

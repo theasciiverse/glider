@@ -30,7 +30,8 @@ everything below is in.
   knocks through them)
 - [x] Relative mouse control (R switches the mouse between absolute and
   relative, kept in glider.cfg)
-- [ ] The black-and-white art
+- [x] The black-and-white art: a third view (V, `--bw`) from B&W Art,
+  with the furniture in QuickDraw's gray patterns
 
 ## 1.0.0
 

@@ -271,6 +271,37 @@ fn draw_window(c: &mut Canvas, o: &Object) {
 pub enum Look {
     Original,
     Silhouette,
+    /// Calhoun's black-and-white art (B&W Art), as a Mac without colour
+    /// showed Glider: the App swaps in those assets, and `gfx::mono` turns
+    /// the furniture's colours into QuickDraw's gray patterns.
+    Mono,
+}
+
+impl Look {
+    pub fn name(self) -> &'static str {
+        match self {
+            Look::Original => "original",
+            Look::Silhouette => "silhouette",
+            Look::Mono => "bw",
+        }
+    }
+
+    pub fn from_name(s: &str) -> Look {
+        match s {
+            "original" => Look::Original,
+            "bw" => Look::Mono,
+            _ => Look::Silhouette,
+        }
+    }
+
+    /// V: silhouette, Calhoun's colour art, his black and white, round again.
+    pub fn next(self) -> Look {
+        match self {
+            Look::Silhouette => Look::Original,
+            Look::Original => Look::Mono,
+            Look::Mono => Look::Silhouette,
+        }
+    }
 }
 
 /// Silhouette colours. Hazards warm, prizes bright and cool, the house's
@@ -437,11 +468,15 @@ fn flat_window(c: &mut Canvas, o: &Object) {
 /// The room as it stands, without anything that moves: LoadABackground,
 /// ArrangeTiles and DrawAllObjects.
 /// PaintRect in an air pattern, its white left alone as srcCopy +
-/// transparent does.
-fn air(c: &mut Canvas, a: &Assets, r: Rect, which: usize, _look: Look) {
+/// transparent does; in black and white the whole pattern (patCopy).
+fn air(c: &mut Canvas, a: &Assets, r: Rect, which: usize, look: Look) {
     for y in r.top.max(0)..r.bottom.min(342) {
         for x in r.left.max(0)..r.right.min(512) {
             let (px, py) = (x.rem_euclid(8) as usize, y.rem_euclid(8) as usize);
+            if look == Look::Mono {
+                c.set(x, y, if a.air_bw[which][py][px] { BLACK } else { WHITE });
+                continue;
+            }
             let col = a.air[which][py][px];
             if col != [255; 3] {
                 c.set(x, y, col);
@@ -684,7 +719,7 @@ pub fn scene(a: &Assets, g: &Game, room: &Canvas, look: Look) -> Canvas {
         sprite(&mut c, a, look, ink::BAND, band_rct(g.band.phase), g.band.dest);
     }
     // the silhouette view shows the headline's figures as terminal text
-    if look == Look::Original {
+    if look != Look::Silhouette {
         headline(&mut c, a, g);
     }
     c

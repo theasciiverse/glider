@@ -7,6 +7,7 @@ use crate::mac::{self, Font, Image, Resources, Sound};
 use std::collections::HashMap;
 
 const COLOR_ART: &[u8] = include_bytes!("../Glider_405/Color Art.bin");
+const BW_ART: &[u8] = include_bytes!("../Glider_405/B&W Art.bin");
 const GLIDER_R: &[u8] = include_bytes!("../Glider_405/Glider.r");
 const SND_R: &[u8] = include_bytes!("../Glider_Sound_Files/snd.r");
 
@@ -66,7 +67,17 @@ fn strings(r: &Resources, id: i16) -> Vec<String> {
 
 impl Assets {
     pub fn load() -> Assets {
-        let art = mac::resource_fork(mac::macbinary_rsrc(COLOR_ART));
+        Assets::load_from(COLOR_ART, 210)
+    }
+
+    /// The black-and-white art: B&W Art's pictures (the same numbers as Color
+    /// Art's) and the black-and-white title screen, PICT 200 (rIdleID).
+    pub fn load_bw() -> Assets {
+        Assets::load_from(BW_ART, 200)
+    }
+
+    fn load_from(art_file: &[u8], idle: i16) -> Assets {
+        let art = mac::resource_fork(mac::macbinary_rsrc(art_file));
         let app = mac::derez(GLIDER_R);
         let snd = mac::derez(SND_R);
         let mask_img = pict(&art, 129);
@@ -80,7 +91,7 @@ impl Assets {
             farm: pict(&art, 130),
             stair_up: pict(&art, 198),
             stair_down: pict(&art, 199),
-            idle: pict(&app, 210),
+            idle: pict(&app, idle),
             help: (1000..=1007).map(|id| pict(&app, id)).collect(),
             font: font(2060),
             sounds: (0..=30).map(|n| if n == 0 { None } else { snd.get(&(*b"snd ", 1000 + n)).and_then(|v| mac::snd(v)) }).collect(),
